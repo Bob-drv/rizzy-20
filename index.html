@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RIZZY QUEST: LEVEL 20 ARCADE</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { background: #0d0221; color: #fff; font-family: 'Courier New', monospace; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; }
+    .cabinet { width: 100%; max-width: 440px; background: #190933; border: 4px solid #ff2a85; border-radius: 14px; box-shadow: 0 0 28px rgba(255, 42, 133, 0.5), inset 0 0 18px rgba(0, 240, 255, 0.25); padding: 14px; text-align: center; }
+    .marquee { background: linear-gradient(90deg, #ff2a85, #ffbe0b, #00f5d4); color: #0d0221; font-weight: 900; padding: 8px; border-radius: 8px; font-size: 15px; letter-spacing: 1px; margin-bottom: 10px; }
+    .hud { display: flex; justify-content: space-between; font-size: 13px; color: #00f5d4; font-weight: bold; margin-bottom: 8px; padding: 0 4px; }
+    canvas { width: 100%; height: 340px; background: #090118; border: 3px solid #00f5d4; border-radius: 8px; display: block; }
+    .controls { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    .pad { flex: 1; background: #2b1055; border: 2px solid #ffbe0b; color: #ffbe0b; font-size: 20px; font-weight: bold; padding: 14px; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+    .pad:active { background: #ffbe0b; color: #0d0221; }
+    .btn-start { width: 100%; background: #ff2a85; color: #fff; border: none; padding: 12px; font-family: inherit; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 0 #9b0b48; }
+    .btn-start:active { transform: translateY(3px); box-shadow: none; }
+    #victory { display: none; margin-top: 10px; text-align: center; }
+    .photos { display: flex; justify-content: center; gap: 12px; margin: 10px 0; }
+    .photo-card { background: #090118; border: 2px solid #00f5d4; border-radius: 8px; padding: 6px; width: 46%; }
+    .photo-card img { width: 100%; height: 125px; object-fit: cover; border-radius: 4px; }
+    .photo-card span { display: block; font-size: 11px; color: #ffbe0b; margin-top: 4px; font-weight: bold; }
+    .msg { font-size: 13.5px; line-height: 1.55; color: #e0fbfc; background: rgba(0, 245, 212, 0.08); border: 1px dashed #00f5d4; padding: 10px; border-radius: 8px; margin-top: 8px; text-align: left; }
+  </style>
+</head>
+<body>
+  <div class="cabinet">
+    <div class="marquee">🕹️ RIZZY'S ROAD TO THE BAR: LVL 20 🕹️</div>
+    <div class="hud">
+      <span id="score">CASE XP: 0 / 100</span>
+      <span id="squad">SQUAD: BACKLEFT</span>
+    </div>
+    <canvas id="game" width="380" height="340"></canvas>
+
+    <div id="play-ui">
+      <div class="controls">
+        <button class="pad" id="left-btn">◀ LEFT</button>
+        <button class="pad" id="right-btn">RIGHT ▶</button>
+      </div>
+      <button class="btn-start" id="start-btn">▶ INSERT COIN / START</button>
+    </div>
+
+    <div id="victory">
+      <h2 style="color:#ffbe0b; font-size:18px;">🏆 STAGE CLEAR: LEVEL 20! 🏆</h2>
+      <div class="photos">
+        <div class="photo-card">
+          <img id="img-hs" alt="High School" />
+          <span>LVL 1: BACKLEFT HS</span>
+        </div>
+        <div class="photo-card" style="border-color:#ff2a85;">
+          <img id="img-law" alt="Law School" />
+          <span>LVL 20: FUTURE LAWYER</span>
+        </div>
+      </div>
+      <div class="msg">
+        <strong>Happy 20th Birthday, Rizzy! 🎂⚖️</strong><br><br>
+        From holding it down with the <strong>Backleft</strong> crew in high school to crushing law school today — you've leveled up every single stage. Keep winning every case ahead and become the best lawyer out there! 🔥🥂
+      </div>
+      <button class="btn-start" onclick="startGame()">↻ PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+    let player = { x: 165, y: 290, w: 50, h: 32, speed: 6 };
+    let items = [], score = 0, running = false, keys = {};
+
+    function beep(freq, dur) {
+      try {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'square'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.06, ac.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(); o.stop(ac.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function loadImg(el, list, i) {
+      if (i >= list.length) return;
+      el.onerror = () => loadImg(el, list, i + 1);
+      el.src = list[i];
+    }
+    loadImg(document.getElementById('img-hs'), ['rizzy_hs.jpg.jpeg', 'rizzy_hs.jpg', 'rizzy_hs.png'], 0);
+    loadImg(document.getElementById('img-law'), ['rizzy_law.jpg.jpeg', 'rizzy_law.jpg', 'rizzy_law.png'], 0);
+
+    function drawIntro() {
+      ctx.fillStyle = '#090118'; ctx.fillRect(0, 0, 380, 340);
+      ctx.fillStyle = '#ffbe0b'; ctx.font = 'bold 18px Courier New'; ctx.textAlign = 'center';
+      ctx.fillText('PLAYER 1: RIZZY', 190, 110);
+      ctx.fillStyle = '#00f5d4'; ctx.font = '14px Courier New';
+      ctx.fillText('Catch ⚖️ & 📚 (+10 XP)', 190, 150);
+      ctx.fillStyle = '#ff2a85';
+      ctx.fillText('Dodge ❌ OBJECTIONS (-10 XP)', 190, 180);
+      ctx.fillStyle = '#fff';
+      ctx.fillText('Reach 100 XP to unlock Dec 19!', 190, 220);
+    }
+    drawIntro();
+
+    function startGame() {
+      score = 0; items = []; running = true; player.x = 165;
+      document.getElementById('score').textContent = 'CASE XP: 0 / 100';
+      document.getElementById('victory').style.display = 'none';
+      document.getElementById('play-ui').style.display = 'block';
+      document.getElementById('start-btn').style.display = 'none';
+      beep(523, 0.15);
+      loop();
+    }
+
+    function spawn() {
+      if (Math.random() < 0.045) {
+        const good = Math.random() > 0.28;
+        items.push({
+          x: Math.random() * 340 + 10,
+          y: -20,
+          vy: 2.6 + Math.random() * 1.8,
+          icon: good ? (Math.random() > 0.5 ? '⚖️' : '📚') : '❌',
+          good: good
+        });
+      }
+    }
+
+    function loop() {
+      if (!running) return;
+      ctx.fillStyle = '#090118'; ctx.fillRect(0, 0, 380, 340);
+
+      if (keys['ArrowLeft'] && player.x > 6) player.x -= player.speed;
+      if (keys['ArrowRight'] && player.x < 324) player.x += player.speed;
+
+      // Draw Player Ship / Gavel Catcher
+      ctx.fillStyle = '#00f5d4';
+      ctx.fillRect(player.x, player.y, player.w, 16);
+      ctx.fillStyle = '#ffbe0b';
+      ctx.font = 'bold 11px Courier New'; ctx.textAlign = 'center';
+      ctx.fillText('RIZZY', player.x + 25, player.y + 12);
+
+      spawn();
+      ctx.font = '22px Arial';
+      for (let i = items.length - 1; i >= 0; i--) {
+        let it = items[i];
+        it.y += it.vy;
+        ctx.fillText(it.icon, it.x, it.y);
+
+        if (it.y > player.y - 10 && it.y < player.y + 22 && it.x > player.x - 15 && it.x < player.x + player.w + 15) {
+          if (it.good) { score += 10; beep(660, 0.1); }
+          else { score = Math.max(0, score - 10); beep(180, 0.18); }
+          document.getElementById('score').textContent = 'CASE XP: ' + score + ' / 100';
+          items.splice(i, 1);
+          if (score >= 100) { winGame(); return; }
+        } else if (it.y > 350) {
+          items.splice(i, 1);
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function winGame() {
+      running = false;
+      [523, 659, 784, 1046].forEach((f, idx) => setTimeout(() => beep(f, 0.18), idx * 120));
+      document.getElementById('play-ui').style.display = 'none';
+      document.getElementById('victory').style.display = 'block';
+      ctx.fillStyle = '#090118'; ctx.fillRect(0, 0, 380, 340);
+      ctx.fillStyle = '#ffbe0b'; ctx.font = 'bold 20px Courier New'; ctx.textAlign = 'center';
+      ctx.fillText('🎉 LEVEL 20 UNLOCKED! 🎉', 190, 155);
+      ctx.fillStyle = '#00f5d4'; ctx.font = '14px Courier New';
+      ctx.fillText('BACKLEFT -> LAW SCHOOL', 190, 185);
+    }
+
+    document.getElementById('start-btn').onclick = startGame;
+    window.onkeydown = (e) => keys[e.key] = true;
+    window.onkeyup = (e) => keys[e.key] = false;
+    const lBtn = document.getElementById('left-btn'), rBtn = document.getElementById('right-btn');
+    lBtn.onmousedown = lBtn.ontouchstart = (e) => { e.preventDefault(); keys['ArrowLeft'] = true; };
+    lBtn.onmouseup = lBtn.ontouchend = () => keys['ArrowLeft'] = false;
+    rBtn.onmousedown = rBtn.ontouchstart = (e) => { e.preventDefault(); keys['ArrowRight'] = true; };
+    rBtn.onmouseup = rBtn.ontouchend = () => keys['ArrowRight'] = false;
+  </script>
+</body>
+</html>
